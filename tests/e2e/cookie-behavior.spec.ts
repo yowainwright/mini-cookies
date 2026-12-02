@@ -80,14 +80,16 @@ test("verifies state clears properly", async ({ page }) => {
   await page.context().clearCookies();
 
   await page.evaluate(() => {
-    const cookies = window.miniCookiesState({ id: "clear-test-state" });
+    const cookies = window.miniCookiesState({ id: "clearTest" });
     cookies.set("clearTest", "clearValue");
     cookies.clearState();
   });
 
-  const localStorageState = await page.evaluate(() => localStorage.getItem("clear-test-state"));
+  const localStorageState = await page.evaluate(() => localStorage.getItem("clearTest"));
 
   expect(localStorageState).toBeNull();
+  const cookies = await page.context().cookies();
+  expect(cookies.find((cookie) => cookie.name === "clearTest")?.value).toBe("clearValue");
 });
 
 test("verifies URL encoding/decoding works", async ({ page }) => {
@@ -112,30 +114,48 @@ test("verifies URL encoding/decoding works", async ({ page }) => {
   expect(testCookie?.value).toBe(encodeURIComponent(specialValue));
 });
 
+(["miniCookies", "miniCookiesState"] as const).forEach((factoryName) => {
+  test(`preserves percent signs and equals signs with ${factoryName}`, async ({ page }) => {
+    const result = await page.evaluate((name) => {
+      const cookies = window[name]();
+      cookies.set("encodedLiteral", "%41");
+      cookies.set("percentage", "100%");
+      document.cookie = "externalValue=one=two==";
+      const encoded = cookies.get("encodedLiteral");
+      const percentage = cookies.get("percentage");
+      const external = cookies.get("externalValue");
+      return { encoded, percentage, external };
+    }, factoryName);
+    expect(result).toEqual({ encoded: "%41", percentage: "100%", external: "one=two==" });
+  });
+});
+
+test("honors an explicit expiration without other attributes", async ({ page }) => {
+  await page.evaluate(() => {
+    const cookies = window.miniCookies();
+    const expires = new Date(Date.now() + 864e5);
+    cookies.set("explicitExpiration", "saved", { expires });
+  });
+  const cookies = await page.context().cookies();
+  const cookie = cookies.find((item) => item.name === "explicitExpiration");
+  expect(cookie?.expires).toBeGreaterThan(Date.now() / 1000);
+});
+
 test("verifies debug mode produces console output", async ({ page }) => {
   await page.context().clearCookies();
 
-  let consoleLogs: string[] = [];
-  page.on("console", (msg) => {
-    const messageType = msg.type();
-    const isDebugLog = messageType === "debug";
-    const isConsoleLog = messageType === "log";
-    const isInfoLog = messageType === "info";
-    const shouldCaptureLog = isDebugLog || isConsoleLog || isInfoLog;
-    if (shouldCaptureLog) {
-      consoleLogs = consoleLogs.concat(msg.text());
-    }
+  const debugMessage = page.waitForEvent("console", {
+    predicate: (message) => message.type() === "debug",
   });
 
   await page.evaluate(() => {
-    const cookies = window.miniCookies({ debug: true });
+    const cookies = window.miniCookiesState({ debug: true });
     cookies.set("debugTest", "debugValue");
-    const value = cookies.get("debugTest");
-    console.log("Test finished, value:", value);
+    cookies.get("debugTest");
   });
 
-  await page.waitForTimeout(200);
-
-  const hasDebugOutput = consoleLogs.some((log) => /mini-cookies|Test finished/.test(log));
-  expect(hasDebugOutput).toBe(true);
+  const message = await debugMessage;
+  const [argument] = message.args();
+  const payload = await argument.jsonValue();
+  expect(payload).toEqual({ "mini-cookies": { name: "debugTest", value: "debugValue" } });
 });
