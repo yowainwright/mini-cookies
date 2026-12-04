@@ -44,7 +44,7 @@ export default defineConfig({
       timeout: serverTimeout,
     },
     {
-      command: "pnpm run preview:site",
+      command: "pnpm run build:site && pnpm run preview:site",
       cwd: projectPath,
       url: siteUrl,
       reuseExistingServer: false,
