@@ -33,8 +33,8 @@ It helps with common [`document.cookie`](https://developer.mozilla.org/en-US/doc
 ### How?
 
 1. It [assists](#smartly-assist-constructing-cookies) in constructing `document.cookie` attributes.
-2. It can store `document.cookie` [state](opt-in-cookie-state-management) when you need to review cookies later—including attributes.
-3. It keeps state in a separate entrypoint so basic cookie usage stays small.
+2. It can store `document.cookie` [state](#opt-in-cookie-state-management) when you need to review cookies later—including attributes.
+3. State tracking and debugging reuse the same cookie operations.
 
 ---
 
@@ -49,70 +49,63 @@ npm install mini-cookies --save
 
 ## Use
 
-Basic usage
+Cookies
 
-```typescript
+```javascript
 import miniCookies from "mini-cookies";
 
 const cookies = miniCookies();
-cookies.set("mini", "cookies!!!");
-cookies.get("mini"); // 'cookies!!!'
-cookies.remove("mini"); // no cookie!!! 😫
+cookies.set("theme", "dark");
+cookies.get("theme"); // "dark"
 ```
 
-With Mini Cookie state management
-
-```typescript
-import miniCookies from "mini-cookies/state";
-
-const cookies = miniCookies();
-cookies.set("mini", "cookies!!!");
-cookies.get("mini"); // 'cookies!!!'
-cookies.review(); // mini-cookies-🍪: { mini: { value: 'cookies!!!' } }
-cookies.remove("mini"); // no cookie!!! 😫
-```
-
-With debugging
+State and debugging
 
 ```typescript
 import miniCookies from "mini-cookies/state";
 
 const cookies = miniCookies({ debug: true });
-cookies.set("mini", "cookies!!!");
-cookies.get("mini"); // 'cookies!!!' + logs
-cookies.review(); // mini-cookies-🍪: { mini: { value: 'cookies!!!' } }
-cookies.remove("mini"); // no cookie!!! 😫 + logs
+cookies.set("theme", "dark");
+cookies.review(); // { theme: { name: "theme", value: "dark" } }
 ```
 
 ---
 
 ## API
 
-### `miniCookies({options})`
+### Entrypoints
 
-**`{options}`** an object argument of **Mini Cookies** options.
+| Import               | API                          |
+| :------------------- | :--------------------------- |
+| `mini-cookies`       | Core by default              |
+| `mini-cookies/core`  | Always core                  |
+| `mini-cookies/state` | State and optional debugging |
 
-- `{debug: boolean}`: Whether or not to enable debugging.
-- \*`{id: string}`: The unique identifier for each mini-cookie instance.
+The main import selects state when `development` is enabled in Rolldown's
+[`resolve.conditionNames`](https://rolldown.rs/reference/InputOptions.resolve#conditionnames).
+Use `mini-cookies/state` for state methods and types in every environment.
+
+### `miniCookies()` from `mini-cookies/core`
+
+Creates a cookie instance with `get`, `set`, and `remove`. The core entrypoint takes
+no options and includes no storage or debugging code.
+
+### `miniCookies({options})` from `mini-cookies/state`
+
+Creates a cookie instance with state tracking and optional debugging. It reuses the
+core cookie operations and saves write metadata in `localStorage`. Instances with
+the same `id` share saved records; use different ids to keep their records separate.
+
+| Option  |   Type    |        Default         | Description                                    |
+| :-----: | :-------: | :--------------------: | :--------------------------------------------- |
+|  `id`   | `string`  | `'mini-cookies-state'` | The localStorage key for saved cookie records. |
+| `debug` | `boolean` |        `false`         | Whether or not to enable debugging.            |
 
 ---
 
-##### \* `id`: unique identifier for each mini-cookie instance
+### `cookies.set(key, value, attributes?)`
 
-The unique identifier is important to consider when considering mini-cookie state management. It provides a way to identify unique mini-cookie instances. **If** you're dealing with a scenerio where you have multiple mini-cookie instances, insuring you have a unique `id` for your mini-cookie instance is required for accurate mini-cookie state management.
-
----
-
-| Option  |   Type    |        Default         | Description                                          |
-| :-----: | :-------: | :--------------------: | :--------------------------------------------------- |
-|  `id`   | `string`  | `'mini-cookies-state'` | The unique identifier for each mini-cookie instance. |
-| `debug` | `boolean` |        `false`         | Whether or not to enable debugging.                  |
-
----
-
-### `miniCookies({options}).set(<key>, <value>), {attributes})`
-
-Set a cookie.
+Sets a cookie and returns the instance for chaining. Available from both entrypoints.
 
 #### params
 
@@ -122,7 +115,7 @@ Set a cookie.
 
 ---
 
-### `miniCookies({options}).get(<key>)`
+### `cookies.get(key)`
 
 Gets a cookie by string.
 
@@ -132,7 +125,7 @@ Gets a cookie by string.
 
 ---
 
-### `miniCookies({options}).remove(<key>)`
+### `cookies.remove(key)`
 
 Removes a cookie by string.
 
@@ -142,15 +135,38 @@ Removes a cookie by string.
 
 ---
 
-### `miniCookies({options}).review()`
+### `cookies.review()`
 
-Returns mini-cookie state from the `mini-cookies/state` entrypoint.
+Returns saved cookie values and attributes. Available from `mini-cookies/state`.
+These records describe writes made through the state API, including records saved
+under the same `id` in an earlier instance or page load. They do not refresh when
+cookies expire or change outside that API.
 
 ---
 
-### `miniCookies({options}).clearState()`
+### `cookies.clearState()`
 
-Clears mini-cookie state from the `mini-cookies/state` entrypoint.
+Clears saved records under the instance's `id` and returns the instance. Browser
+cookies remain in place. Available from `mini-cookies/state`.
+
+### `cookies.updateState(key, value, attributes?)`
+
+Updates a saved record without writing a browser cookie. An empty value removes
+the record. Returns the instance. Available from `mini-cookies/state`.
+
+### Migration from 1.x
+
+The core API now exposes only `get`, `set`, and `remove`. Import
+`mini-cookies/state` when using `id`, `debug`, `review`, `clearState`, or
+`updateState`. The `hasState` option and mutable flag are removed; the state
+entrypoint always tracks writes. `setCookieList` is an internal helper.
+
+The cookie implementation is shared by both entrypoints. Core users load cookie
+operations; state users load those operations plus persistence and debugging.
+
+Run `node tests/e2e/bench.ts --check` to compare minified ESM bundles with identical
+Rolldown and compression settings. The check requires the core gzip bundle to be
+smaller than pinned `js-cookie@3.0.8`; it also reports the optional state bundle.
 
 ---
 
@@ -162,7 +178,9 @@ The ability to smartly assist in constructing cookie attributes and store cookie
 
 ## Opt-in Cookie State Management
 
-You don't need to use Mini Cookies state! It is opt-in only! This is good for your app's maintainability. The recommended pattern is using Mini Cookies state management to get your `document.cookie`'s working how you want and then turning off Mini Cookies State Management when your cookies are working how you want. More state diagrams and such to come!
+Import `mini-cookies/state` to save cookie values and attributes in `localStorage`.
+Use `review()` to inspect saved records and `clearState()` to clear them. Records
+describe writes through Mini Cookies; they do not track later browser changes.
 
 ---
 
@@ -262,15 +280,17 @@ import miniCookies from "mini-cookies/state";
 
 const cookies = miniCookies();
 cookies.set("mini", "cookies!!!");
-cookies.review(); // { mini: 'cookies!!!' }
+cookies.review(); // { mini: { name: 'mini', value: 'cookies!!!' } }
 ```
 
-If you don't want opt-in state management, you can still use Mini Cookies without it.
+For basic cookie operations in every environment, import the explicit core entrypoint.
 
 ```typescript
+import miniCookies from "mini-cookies/core";
+
 const cookies = miniCookies();
 cookies.set("mini", "cookies!!!");
-cookies.review(); // <void>
+cookies.get("mini"); // 'cookies!!!'
 ```
 
 ---
@@ -291,6 +311,31 @@ cookies.review(); // <void>
 [![Mini Cookies—A document.cookie manager - Watch Video](https://cdn.loom.com/sessions/thumbnails/a77bdd325bcf4c399c93d7297988d42b-with-play.gif)](https://www.loom.com/share/a77bdd325bcf4c399c93d7297988d42b)
 
 ---
+
+## Site development and deployment
+
+The existing React site lives in `site/` and renders this README directly. Its
+cookie demo uses the local package build through `mini-cookies/state`.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm run dev:site
+```
+
+`pnpm run validate` checks formatting, lint, types, tests, and both builds.
+`pnpm test:e2e` tests the library and the built website in Chromium, Firefox,
+and WebKit.
+
+After checks pass on `main`, CI automatically deploys the site to GitHub Pages.
+Pull requests run checks without deploying. npm publishing remains manual.
+
+For the initial setup:
+
+1. Select **GitHub Actions** under **Settings → Pages → Build and deployment → Source**.
+2. Allow `main` under **Settings → Environments → github-pages → Deployment branches and tags**.
+
+See [GitHub's Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-with-a-custom-github-actions-workflow).
 
 ## Feature Requests
 

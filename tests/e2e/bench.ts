@@ -1,130 +1,108 @@
-import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { brotliCompressSync, gzipSync } from "node:zlib";
+import { rolldown, type InputOptions, type Plugin } from "rolldown";
+
+type Target = { name: string; input: string };
+type Result = { name: string; raw: number; gzip: number; brotli: number };
 
 const rootUrl = new URL("../../", import.meta.url);
-const remoteTimeoutMs = 5000;
-
-type Target = {
-  name: string;
-  note: string;
-  source: "local" | "remote";
-  path?: string;
-  url?: string;
-};
-
-type Result = {
-  name: string;
-  source: string;
-  raw: string;
-  gzip: string;
-  brotli: string;
-  note: string;
-};
+const coreName = "mini-cookies";
+const referenceName = "js-cookie@3.0.8";
+const stateName = "mini-cookies/state";
 
 const targets: Target[] = [
+  { name: coreName, input: "src/index.ts" },
+  { name: stateName, input: "src/state.ts" },
   {
-    name: "mini-cookies",
-    note: "root browser bundle",
-    source: "local",
-    path: "dist/mini-cookies.umd.js",
-  },
-  {
-    name: "mini-cookies/state",
-    note: "opt-in state bundle",
-    source: "local",
-    path: "dist/state.umd.js",
-  },
-  {
-    name: "js-cookie@3.0.8",
-    note: "browser minified bundle",
-    source: "remote",
-    url: "https://cdn.jsdelivr.net/npm/js-cookie@3.0.8/dist/js.cookie.min.js",
-  },
-  {
-    name: "tough-cookie@6.0.2",
-    note: "Node-oriented ESM entry, not browser-equivalent",
-    source: "remote",
-    url: "https://cdn.jsdelivr.net/npm/tough-cookie@6.0.2/+esm",
+    name: referenceName,
+    input: "https://cdn.jsdelivr.net/npm/js-cookie@3.0.8/dist/js.cookie.mjs",
   },
 ];
 
-function formatBytes(size: number) {
-  const sizeInKb = size / 1024;
-  return `${sizeInKb.toFixed(2)} kB`;
+async function main() {
+  const outcomes = await Promise.allSettled(targets.map(measureTarget));
+  const results = outcomes.map((outcome) => {
+    if (outcome.status === "rejected") throw outcome.reason;
+    return outcome.value;
+  });
+  process.stdout.write(
+    "Identical Rolldown settings: minified ESM, no sourcemaps; sizes in bytes.\n\n",
+  );
+  process.stdout.write("| target | raw | gzip | brotli |\n| --- | ---: | ---: | ---: |\n");
+  results.forEach(writeRow);
+  checkCoreSize(results);
 }
 
-function getErrorMessage(error: unknown) {
-  const isError = error instanceof Error;
-  if (isError) return error.message;
-  return String(error);
+function checkCoreSize(results: Result[]) {
+  const byName = new Map(results.map((result) => [result.name, result]));
+  const core = byName.get(coreName);
+  const reference = byName.get(referenceName);
+  assert.ok(core && reference, "Both core and js-cookie measurements are required");
+  const isSmaller = core.gzip < reference.gzip;
+  const checkSize = process.argv.includes("--check");
+  const sizeMessage = `Core bundle must beat ${referenceName}: ${core.gzip} >= ${reference.gzip} B gzip`;
+  if (checkSize) assert.ok(isSmaller, sizeMessage);
+  if (!isSmaller)
+    process.stdout.write(`Target not met: ${core.gzip} >= ${reference.gzip} B gzip.\n`);
 }
 
-function getMeasuredResult(target: Target, content: Uint8Array): Result {
-  return {
-    name: target.name,
-    source: target.source,
-    raw: formatBytes(content.byteLength),
-    gzip: formatBytes(gzipSync(content).byteLength),
-    brotli: formatBytes(brotliCompressSync(content).byteLength),
-    note: target.note,
-  };
-}
-
-function getSkippedResult(target: Target, error: unknown): Result {
-  return {
-    name: target.name,
-    source: target.source,
-    raw: "skipped",
-    gzip: "skipped",
-    brotli: "skipped",
-    note: getErrorMessage(error),
-  };
-}
-
-function readLocalTarget(target: Target) {
-  const targetPath = target.path ?? "";
-  const fileUrl = new URL(targetPath, rootUrl);
-  return readFile(fileUrl);
-}
-
-async function readRemoteTarget(target: Target) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), remoteTimeoutMs);
+async function measureTarget(target: Target): Promise<Result> {
+  const options = await getInputOptions(target);
+  const bundle = await rolldown(options);
   try {
-    const response = await fetch(target.url ?? "", { signal: controller.signal });
-    const responseFailed = !response.ok;
-    if (responseFailed) throw new Error(`${response.status} ${response.statusText}`);
-    return new Uint8Array(await response.arrayBuffer());
+    const { output } = await bundle.generate({ format: "esm", minify: true, sourcemap: false });
+    assert.strictEqual(output.length, 1, "Measure the complete bundle");
+    const chunk = output[0];
+    assert.strictEqual(chunk.type, "chunk");
+    const raw = Buffer.byteLength(chunk.code);
+    const gzip = gzipSync(chunk.code).byteLength;
+    const brotli = brotliCompressSync(chunk.code).byteLength;
+    return { name: target.name, raw, gzip, brotli };
   } finally {
-    clearTimeout(timeout);
+    await bundle.close();
   }
 }
 
-function readTarget(target: Target) {
-  const isLocalTarget = target.source === "local";
-  if (isLocalTarget) return readLocalTarget(target);
-  return readRemoteTarget(target);
-}
-
-async function measureTarget(target: Target) {
-  try {
-    const content = await readTarget(target);
-    return getMeasuredResult(target, content);
-  } catch (error) {
-    return getSkippedResult(target, error);
+async function getInputOptions(target: Target): Promise<InputOptions> {
+  const isRemote = target.input.startsWith("https:");
+  if (!isRemote) {
+    const sourceUrl = new URL(target.input, rootUrl);
+    const input = fileURLToPath(sourceUrl);
+    return { input, platform: "browser", treeshake: true };
   }
+  const source = await readRemoteSource(target.input);
+  const plugin = sourcePlugin(source);
+  return {
+    input: "published-js-cookie.mjs",
+    plugins: [plugin],
+    platform: "browser",
+    treeshake: true,
+  };
 }
 
-function getMarkdownRow(result: Result) {
-  return `| ${result.name} | ${result.source} | ${result.raw} | ${result.gzip} | ${result.brotli} | ${result.note} |`;
+async function readRemoteSource(url: string) {
+  const signal = AbortSignal.timeout(10000);
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`${url}: ${response.status} ${response.statusText}`);
+  return response.text();
 }
 
-function writeLine(line: string) {
-  process.stdout.write(`${line}\n`);
+function sourcePlugin(source: string): Plugin {
+  const moduleId = "published-js-cookie.mjs";
+  return {
+    name: "published-js-cookie",
+    resolveId(id) {
+      if (id === moduleId) return id;
+    },
+    load(id) {
+      if (id === moduleId) return source;
+    },
+  };
 }
 
-const results = await Promise.all(targets.map(measureTarget));
+function writeRow(result: Result) {
+  process.stdout.write(`| ${result.name} | ${result.raw} | ${result.gzip} | ${result.brotli} |\n`);
+}
 
-writeLine("| target | source | raw | gzip | brotli | note |");
-writeLine("| --- | --- | ---: | ---: | ---: | --- |");
-results.map(getMarkdownRow).forEach(writeLine);
+await main();

@@ -4,7 +4,7 @@ const distUrl = new URL("../dist/", import.meta.url);
 const declarationFiles = readdirSync(distUrl).filter((file) => file.endsWith(".d.ts"));
 
 function rewriteTypeScriptExtensions(source: string) {
-  return source.replaceAll(/from "(\.\/[^"]+)\.ts";/g, 'from "$1";');
+  return source.replaceAll(/from "(\.\/[^"]+)\.ts";/g, 'from "$1.js";');
 }
 
 declarationFiles.forEach((file) => {

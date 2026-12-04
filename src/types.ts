@@ -19,7 +19,6 @@ export interface CookieAttributes {
 
 export interface Options {
   debug?: boolean;
-  hasState?: boolean;
   id?: string;
 }
 
@@ -35,22 +34,18 @@ export interface CookieState {
 
 export type State = CookieState;
 
-export interface SetUpdatedState {
-  id: string;
-  name: string;
-  value: string;
-  attrs: CookieAttributes;
-}
-
 export interface CookieFactory {
-  hasState: boolean;
-  isDebugging: boolean;
-  id: string;
-  setCookieList: () => CookieDictionary;
-  get: (name: string) => string | void;
-  updateState: (name: string, value: string, attrs?: CookieAttributes) => CookieFactory;
-  clearState: () => CookieFactory;
-  review: () => CookieState | void;
+  get: (name: string) => string | undefined;
   set: (name: string, value: string, attrs?: CookieAttributes) => CookieFactory;
   remove: (name: string) => CookieFactory;
+}
+
+export interface StateCookieFactory extends CookieFactory {
+  isDebugging: boolean;
+  id: string;
+  updateState: (name: string, value: string, attrs?: CookieAttributes) => StateCookieFactory;
+  clearState: () => StateCookieFactory;
+  review: () => CookieState;
+  set: (name: string, value: string, attrs?: CookieAttributes) => StateCookieFactory;
+  remove: (name: string) => StateCookieFactory;
 }

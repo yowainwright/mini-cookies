@@ -96,7 +96,7 @@
       });
 
       document.getElementById("test-debug").addEventListener("click", () => {
-        const debugCookies = miniCookies({ debug: true });
+        const debugCookies = miniCookiesState({ debug: true });
         // Capture console output
         const originalLog = console.debug;
         let debugOutput = "";
