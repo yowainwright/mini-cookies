@@ -106,6 +106,7 @@
     "update": "pnpm run deps:update",
     "validate": "pnpm run format && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run test:exports && pnpm run typecheck:site && pnpm run build:site"
   },
+  "dependencies": {},
   "devDependencies": {
     "@mdx-js/rollup": "3.1.1",
     "@playwright/test": "1.65.2",
@@ -130,6 +131,8 @@
     "typescript": "7.0.2",
     "vite": "8.4.0"
   },
+  "peerDependencies": {},
+  "optionalDependencies": {},
   "devEngines": {
     "runtime": {
       "name": "node",
