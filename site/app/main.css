@@ -145,7 +145,6 @@ blockquote {
   border: 0;
   border-radius: 0.25rem;
   display: block;
-  outline: 0;
   padding: 0.5rem;
 }
 .mc__input {
@@ -159,7 +158,6 @@ blockquote {
   color: #000;
   font-size: 1.25rem;
   margin-bottom: 1.5rem;
-  outline: 0;
   width: 100%;
 }
 .mc__desc {
@@ -249,7 +247,6 @@ blockquote {
   background: transparent;
   border: 0;
   color: white;
-  outline: 0;
   position: absolute;
   top: 0.1rem;
   right: 0.1rem;
