@@ -42,6 +42,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm run deps:validate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: pnpm run validate
       - run: pnpm exec playwright install --with-deps
       - run: pnpm test:e2e
