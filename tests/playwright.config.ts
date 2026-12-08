@@ -13,6 +13,7 @@ const projectPath = fileURLToPath(new URL("../", import.meta.url));
 
 export default defineConfig({
   testDir: "./e2e",
+  testMatch: "**/*.test.ts",
   fullyParallel: true,
   forbidOnly: isCi,
   retries: retryCount,

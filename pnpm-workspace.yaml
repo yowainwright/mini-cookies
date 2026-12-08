@@ -1,6 +1,10 @@
 packages: []
 autoInstallPeers: false
 minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - pastoralist
+allowBuilds:
+  mise: true
 overrides:
   "ip-address@<=10.7.3": 10.7.4
   "source-map-js@<1.2.2": 1.2.2

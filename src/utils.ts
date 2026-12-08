@@ -2,6 +2,22 @@ import type { CookieAttributes, CookieDictionary } from "./types.ts";
 
 const flagAttributes = ["secure", "__Secure-", "__Host-"];
 
+export function setCookieAttributes(attrs: CookieAttributes = {}): string {
+  const smartAttributes = getSmartAttributes(attrs);
+  const entries = Object.entries(smartAttributes);
+  return entries.map(getCookieAttribute).join("");
+}
+
+export function setCookieList(): CookieDictionary {
+  const entries = document.cookie.split(";").map((cookie) => {
+    const [key, ...parts] = cookie.split("=");
+    const name = key.trim();
+    const value = decodeURIComponent(parts.join("="));
+    return [name, value];
+  });
+  return Object.fromEntries(entries);
+}
+
 function getSmartAttributes(attributes: CookieAttributes): CookieAttributes {
   const { days, isSecure, isStrictSecure, ...attrs } = attributes;
   const isSecureProtocol = document.location.protocol === "https:";
@@ -26,20 +42,4 @@ function getCookieAttribute([attr, value]: [string, unknown]) {
   if (isFlagAttr) return `; ${attr}`;
   const attributeValue = value instanceof Date ? value.toUTCString() : value;
   return `; ${attr}=${attributeValue}`;
-}
-
-export function setCookieAttributes(attrs: CookieAttributes = {}): string {
-  const smartAttributes = getSmartAttributes(attrs);
-  const entries = Object.entries(smartAttributes);
-  return entries.map(getCookieAttribute).join("");
-}
-
-export function setCookieList(): CookieDictionary {
-  const entries = document.cookie.split(";").map((cookie) => {
-    const [key, ...parts] = cookie.split("=");
-    const name = key.trim();
-    const value = decodeURIComponent(parts.join("="));
-    return [name, value];
-  });
-  return Object.fromEntries(entries);
 }
