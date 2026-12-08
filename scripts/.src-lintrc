@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "strict": true,
+  "boundaries": {
+    "library": {
+      "root": "src",
+      "public": ["index.ts", "state.ts"]
+    },
+    "scripts": { "root": "scripts" },
+    "site": { "root": "site" },
+    "tests": {
+      "root": "tests",
+      "allow": ["src/**", "scripts/**"]
+    }
+  }
+}

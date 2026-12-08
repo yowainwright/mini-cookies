@@ -1,5 +1,12 @@
 import { defineConfig, type RolldownOptions } from "rolldown";
 
+type BuildOptions = {
+  input: string;
+  file: string;
+  format: "cjs" | "esm" | "iife";
+  name?: keyof typeof iifeFooterByName;
+};
+
 const defaultOutput = {
   minify: true,
   sourcemap: true,
@@ -23,12 +30,8 @@ const iifeFooterByName = {
     'if (typeof miniCookiesState !== "undefined" && miniCookiesState.default) { miniCookiesState = miniCookiesState.default; }',
 };
 
-type BuildOptions = {
-  input: string;
-  file: string;
-  format: "cjs" | "esm" | "iife";
-  name?: keyof typeof iifeFooterByName;
-};
+const rootInput = "src/index.ts";
+const stateInput = "src/state.ts";
 
 function createBuild({ input, file, format, name }: BuildOptions): RolldownOptions {
   const output = {
@@ -55,9 +58,6 @@ function createBuild({ input, file, format, name }: BuildOptions): RolldownOptio
     output,
   };
 }
-
-const rootInput = "src/index.ts";
-const stateInput = "src/state.ts";
 
 export default defineConfig([
   createBuild({

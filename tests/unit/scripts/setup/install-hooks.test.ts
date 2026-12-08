@@ -12,10 +12,12 @@ import {
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { HOOKS, installHook } from "../scripts/setup/install-hooks.ts";
+import { HOOKS, installHook } from "../../../../scripts/setup/install-hooks.ts";
 
-const projectPath = fileURLToPath(new URL("../", import.meta.url));
-const installerPath = fileURLToPath(new URL("../scripts/setup/install-hooks.ts", import.meta.url));
+const projectPath = fileURLToPath(new URL("../../../../", import.meta.url));
+const installerPath = fileURLToPath(
+  new URL("../../../../scripts/setup/install-hooks.ts", import.meta.url),
+);
 const initialStats = { installed: 0, skipped: 0, updated: 0 };
 
 it("installs executable native hooks", (t) => {
